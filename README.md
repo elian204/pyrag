@@ -5,8 +5,9 @@ It talks to any OpenAI-compatible API, and is set up for a local
 [Ollama](https://ollama.com) server by default. Documents are chunked,
 embedded, and stored in Postgres with [pgvector](https://github.com/pgvector/pgvector).
 
-**Status:** early stage. Streaming chat and document ingestion work; retrieval
-(`search()`) is not implemented yet, so chat does not use the documents.
+**Status:** early stage. Streaming chat, document ingestion and vector retrieval
+(`query.retrieve()` / `PostgresStore.search()`) work; the chat command does not
+use the retrieved documents yet.
 
 ## Requirements
 
@@ -84,6 +85,7 @@ src/pyrag/
   embeddings.py Embedding client
   chunking.py   Paragraph-aware text chunking
   ingest.py     File -> chunks -> embeddings -> store
+  query.py      Question -> embedding -> top-k similar chunks
   stores/       VectorStore interface and Postgres implementation
 db/init.sql     Postgres schema (documents, chunks, indexes)
 docker-compose.yml
