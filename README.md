@@ -5,9 +5,9 @@ It talks to any OpenAI-compatible API, and is set up for a local
 [Ollama](https://ollama.com) server by default. Documents are chunked,
 embedded, and stored in Postgres with [pgvector](https://github.com/pgvector/pgvector).
 
-**Status:** early stage. Streaming chat, document ingestion and vector retrieval
-(`query.retrieve()` / `PostgresStore.search()`) work; the chat command does not
-use the retrieved documents yet.
+**Status:** early stage. Document ingestion, vector retrieval and retrieval-augmented
+chat (with sources) work. Retrieval is vector-only; there is no keyword/hybrid search,
+score cutoff or re-ranking yet.
 
 ## Requirements
 
@@ -51,13 +51,16 @@ CHAT_MODEL=qwen3:4b
 | `PROCESSED_DIR`     | `./documents/processed`| Folder for processed documents                                    |
 | `CHUNK_SIZE`        | `1000`                 | Max characters per chunk                                          |
 | `CHUNK_OVERLAP`     | `150`                  | Characters of overlap when a long paragraph is split              |
+| `TOP_K`             | `5`                    | Number of chunks retrieved per question                           |
+| `SYSTEM_PROMPT_FILE`| _(built-in prompt)_    | Path to a text file with the system prompt, e.g. `./prompts/system-prompt.txt` |
 
 Without `OPENAI_BASE_URL`, requests go to the real OpenAI API.
 
 ## Usage
 
 ```powershell
-uv run pyrag chat            # interactive chat
+uv run pyrag chat            # interactive chat, answers use retrieved documents
+uv run pyrag ask "question"  # one-shot question (add --k N to override TOP_K)
 uv run pyrag ingest <file>   # ingest one .txt / .md file
 uv run pyrag scan            # ingest everything in DOCUMENTS_DIR
 ```
@@ -79,15 +82,16 @@ docker compose down -v          # stop and wipe data (re-runs db/init.sql)
 
 ```
 src/pyrag/
-  cli.py        Typer CLI: chat, ingest, scan
+  cli.py        Typer CLI: chat, ask, ingest, scan
   config.py     Environment-based configuration
   llm.py        Streaming chat client (OpenAI SDK)
   embeddings.py Embedding client
   chunking.py   Paragraph-aware text chunking
   ingest.py     File -> chunks -> embeddings -> store
-  query.py      Question -> embedding -> top-k similar chunks
+  query.py      Question -> embedding -> top-k chunks; prompt building
   stores/       VectorStore interface and Postgres implementation
 db/init.sql     Postgres schema (documents, chunks, indexes)
 docker-compose.yml
 documents/      Source documents to ingest
+prompts/        System prompt text
 ```
