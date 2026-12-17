@@ -63,10 +63,15 @@ uv run pyrag chat            # interactive chat, answers use retrieved documents
 uv run pyrag ask "question"  # one-shot question (add --k N to override TOP_K)
 uv run pyrag ingest <file>   # ingest one .txt / .md file
 uv run pyrag scan            # ingest everything in DOCUMENTS_DIR
+uv run pyrag watch           # ingest DOCUMENTS_DIR, then keep watching for new/changed files
 ```
 
 Ingestion is idempotent: a file whose content hash is unchanged is skipped,
 and a changed file replaces its previous chunks.
+
+Files ingested from inside `DOCUMENTS_DIR` (by `scan` or `watch`) are moved to
+`PROCESSED_DIR` afterwards, so the documents folder works like an inbox. Files
+ingested from elsewhere with `pyrag ingest <file>` are left where they are.
 
 Chat commands: `/reset` clears the conversation history, `/exit` (or `/quit`) leaves.
 
@@ -82,12 +87,12 @@ docker compose down -v          # stop and wipe data (re-runs db/init.sql)
 
 ```
 src/pyrag/
-  cli.py        Typer CLI: chat, ask, ingest, scan
+  cli.py        Typer CLI: chat, ask, ingest, scan, watch
   config.py     Environment-based configuration
   llm.py        Streaming chat client (OpenAI SDK)
   embeddings.py Embedding client
   chunking.py   Paragraph-aware text chunking
-  ingest.py     File -> chunks -> embeddings -> store
+  ingest.py     File -> chunks -> embeddings -> store; folder watcher
   query.py      Question -> embedding -> top-k chunks; prompt building
   stores/       VectorStore interface and Postgres implementation
 db/init.sql     Postgres schema (documents, chunks, indexes)
