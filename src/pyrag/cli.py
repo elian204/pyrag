@@ -18,6 +18,7 @@ from .stores.factory import make_store
 
 app = typer.Typer(add_completion=False, help="Local RAG CLI.")
 
+
 def _setup_logging() -> None:
     logging.basicConfig(
         level=logging.INFO,
@@ -42,9 +43,7 @@ def _print_sources(hits: list) -> None:
     typer.echo("\nsources:")
     for h in hits:
         name = Path(h.source_path).name
-        typer.echo(
-            f"   - {name} (chunk {h.chunk_index}), score {h.score:.2f}"
-        )
+        typer.echo(f"   - {name} (chunk {h.chunk_index}), score {h.score:.2f}")
 
 
 class _Spinner:
@@ -127,15 +126,14 @@ def ask_cmd(
     try:
         ctx = retrieve(store, embedder, question, top_k)
         messages = initial_messages(cfg.system_prompt)
-        messages.append(
-            {"role":"user", "content": build_user_message(question, ctx)}
-        )
+        messages.append({"role": "user", "content": build_user_message(question, ctx)})
         for piece in chat.stream(messages):
             typer.echo(piece, nl=False)
         typer.echo("")
         _print_sources(ctx.hits)
     finally:
         store.close()
+
 
 @app.command("chat")
 def chat_cmd(
@@ -147,7 +145,6 @@ def chat_cmd(
     embedder = Embedder.from_config(cfg)
     chat = ChatClient.from_config(cfg)
     top_k = k if k is not None else cfg.top_k
-
 
     typer.echo(
         f"pyrag chat - model={cfg.chat_model}\n"
@@ -175,9 +172,7 @@ def chat_cmd(
                 continue
 
             ctx = retrieve(store, embedder, q, top_k)
-            messages.append(
-                {"role":"user", "content": build_user_message(q, ctx)}
-            )
+            messages.append({"role": "user", "content": build_user_message(q, ctx)})
 
             answer_parts: list[str] = []
             spinner = _Spinner()

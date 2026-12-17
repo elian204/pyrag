@@ -6,8 +6,8 @@ It talks to any OpenAI-compatible API, and is set up for a local
 embedded, and stored in Postgres with [pgvector](https://github.com/pgvector/pgvector).
 
 **Status:** early stage. Document ingestion, vector retrieval and retrieval-augmented
-chat (with sources) work. Retrieval is vector-only; there is no keyword/hybrid search,
-score cutoff or re-ranking yet.
+chat (with sources) work. Retrieval is hybrid (vector similarity + Postgres full-text
+search, merged with Reciprocal Rank Fusion); there is no score cutoff or re-ranking yet.
 
 ## Requirements
 
