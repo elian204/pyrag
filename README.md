@@ -41,7 +41,11 @@ CHAT_MODEL=qwen3:4b
 | `CHAT_MODEL`        | `gemma3:latest`        | Model used for chat                                               |
 | `EMBED_MODEL`       | `nomic-embed-text`     | Model used for embeddings                                         |
 | `EMBED_DIM`         | `768`                  | Embedding size. Must match `vector(N)` in `db/init.sql`           |
-| `VECTOR_STORE`      | `postgres`             | Vector store backend                                              |
+| `VECTOR_STORE`      | `postgres`             | Vector store backend: `postgres` or `weaviate`                    |
+| `WEAVIATE_HOST`     | `localhost`            | Weaviate host (when `VECTOR_STORE=weaviate`)                      |
+| `WEAVIATE_HTTP_PORT`| `8080`                 | Weaviate HTTP port                                                |
+| `WEAVIATE_GRPC_PORT`| `50051`                | Weaviate gRPC port                                                |
+| `WEAVIATE_COLLECTION`| `PyRagChunk`          | Weaviate collection name                                          |
 | `POSTGRES_HOST`     | `localhost`            | Postgres host                                                     |
 | `POSTGRES_PORT`     | `5432`                 | Postgres port                                                     |
 | `POSTGRES_USER`     | `pyrag`                | Postgres user                                                     |
@@ -83,6 +87,16 @@ docker compose down             # stop, keep data
 docker compose down -v          # stop and wipe data (re-runs db/init.sql)
 ```
 
+Weaviate is an optional alternative backend. Start it and select it in `.env`:
+
+```powershell
+docker compose --profile weaviate up -d weaviate
+# .env: VECTOR_STORE=weaviate
+```
+
+Each backend keeps its own data, so documents must be ingested again after
+switching.
+
 ## Project layout
 
 ```
@@ -94,7 +108,7 @@ src/pyrag/
   chunking.py   Paragraph-aware text chunking
   ingest.py     File -> chunks -> embeddings -> store; folder watcher
   query.py      Question -> embedding -> top-k chunks; prompt building
-  stores/       VectorStore interface and Postgres implementation
+  stores/       VectorStore interface; Postgres and Weaviate implementations
 db/init.sql     Postgres schema (documents, chunks, indexes)
 docker-compose.yml
 documents/      Source documents to ingest

@@ -10,7 +10,6 @@ from .base import SearchHit, StoredChunk, VectorStore
 
 
 class PostgresStore(VectorStore):
-
     def __init__(self, dsn: str) -> None:
         self._dsn = dsn
         self._conn: psycopg.Connection[Any] | None = None
@@ -35,11 +34,11 @@ class PostgresStore(VectorStore):
         return found
 
     def upsert_document(
-            self,
-            source_path: str,
-            content_hash: str,
-            chunks: list[StoredChunk],
-            metadata: dict[str, Any] | None = None
+        self,
+        source_path: str,
+        content_hash: str,
+        chunks: list[StoredChunk],
+        metadata: dict[str, Any] | None = None,
     ) -> None:
         conn = self._connect()
         doc_metadata = json.dumps(metadata or {})
@@ -56,12 +55,11 @@ class PostgresStore(VectorStore):
                             ingested_at = now()
                     returning id
                     """,
-                    (source_path, content_hash, doc_metadata, len(chunks))
+                    (source_path, content_hash, doc_metadata, len(chunks)),
                 )
                 doc_id = cur.fetchone()[0]
 
-                cur.execute(
-                    "delete from chunks where document_id = %s", (doc_id,))
+                cur.execute("delete from chunks where document_id = %s", (doc_id,))
 
                 if chunks:
                     cur.executemany(
@@ -89,15 +87,14 @@ class PostgresStore(VectorStore):
     def delete_document(self, source_path: str) -> None:
         conn = self._connect()
         with conn.cursor() as cur:
-            cur.execute(
-                "delete from documents where source_path = %s", (source_path,))
+            cur.execute("delete from documents where source_path = %s", (source_path,))
             conn.commit()
 
     def search(
-            self, query_text: str, query_embedding: list[float], k: int
+        self, query_text: str, query_embedding: list[float], k: int
     ) -> list[SearchHit]:
         conn = self._connect()
-        candidates = max(20, k*4)
+        candidates = max(20, k * 4)
         rrf_k = 60
 
         with conn.cursor(row_factory=dict_row) as cur:
@@ -165,7 +162,7 @@ class PostgresStore(VectorStore):
                     "cand": candidates,
                     "rrf": rrf_k,
                     "k": k,
-                }
+                },
             )
             hits = []
             for r in cur.fetchall():
@@ -175,19 +172,18 @@ class PostgresStore(VectorStore):
                 meta["lexical_rank"] = r["lex_rank"]
                 hits.append(
                     SearchHit(
-                        source_path = r["source_path"],
-                        chunk_index = r["chunk_index"],
-                        text = r["content"],
-                        score = float(r["cosine"]),
-                        metadata = meta,
-                        document_metadata = dict(r["document_metadata"] or {}),
-                        ingested_at = r["ingested_at"],
+                        source_path=r["source_path"],
+                        chunk_index=r["chunk_index"],
+                        text=r["content"],
+                        score=float(r["cosine"]),
+                        metadata=meta,
+                        document_metadata=dict(r["document_metadata"] or {}),
+                        ingested_at=r["ingested_at"],
                     )
                 )
 
             conn.commit()
             return hits
-
 
     def close(self) -> None:
         if self._conn is not None and not self._conn.closed:
