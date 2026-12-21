@@ -64,6 +64,7 @@ Without `OPENAI_BASE_URL`, requests go to the real OpenAI API.
 
 ```powershell
 uv run pyrag chat            # interactive chat, answers use retrieved documents
+uv run pyrag serve           # web UI at http://127.0.0.1:8000 (chat + document upload)
 uv run pyrag ask "question"  # one-shot question (add --k N to override TOP_K)
 uv run pyrag ingest <file>   # ingest one .txt / .md file
 uv run pyrag scan            # ingest everything in DOCUMENTS_DIR
@@ -78,6 +79,16 @@ Files ingested from inside `DOCUMENTS_DIR` (by `scan` or `watch`) are moved to
 ingested from elsewhere with `pyrag ingest <file>` are left where they are.
 
 Chat commands: `/reset` clears the conversation history, `/exit` (or `/quit`) leaves.
+
+### Web UI
+
+`pyrag serve` starts a FastAPI server (`--host`, `--port`, `--reload` are available).
+The page streams answers with their sources, and the document button uploads a
+`.txt` / `.md` file, which is ingested immediately. The server binds to
+`127.0.0.1` by default and has no authentication, so don't expose it to a network
+as-is. The page loads Tailwind, `marked` and DOMPurify from CDNs, so it needs
+internet access in the browser. The image-upload button is a placeholder: its
+backend endpoints are not implemented yet.
 
 ## Database
 
@@ -101,7 +112,9 @@ switching.
 
 ```
 src/pyrag/
-  cli.py        Typer CLI: chat, ask, ingest, scan, watch
+  cli.py        Typer CLI: chat, ask, ingest, scan, watch, serve
+  web.py        FastAPI app: /api/chat (SSE), /api/upload
+  static/       Single-page web UI (index.html)
   config.py     Environment-based configuration
   llm.py        Streaming chat client (OpenAI SDK)
   embeddings.py Embedding client
