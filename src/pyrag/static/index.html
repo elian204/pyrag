@@ -188,9 +188,6 @@
   </div>
 
   <script>
-    // Raw history (no system prompt, no context-wrapping) — same shape
-    // as the CLI's raw_turns. The server reconstructs the full message
-    // list each request, so we only need to remember user/assistant text.
     const history = [];
 
     const transcript = document.getElementById("transcript");
@@ -201,8 +198,6 @@
     const uploadImageBtn = document.getElementById("upload-image-btn");
     const statusEl = document.getElementById("status");
 
-    // Image-upload modal elements. Grouped together so the modal logic
-    // below reads as one block.
     const imageModal = document.getElementById("image-modal");
     const imageModalBackdrop = document.getElementById("image-modal-backdrop");
     const imageModalClose = document.getElementById("image-modal-close");
@@ -235,10 +230,6 @@
       const wrap = document.createElement("div");
       wrap.className = role === "user" ? "flex justify-end" : "flex justify-start";
       const b = document.createElement("div");
-      // User bubbles render as raw text (whitespace-pre-wrap preserves
-      // their formatting). Assistant bubbles render rendered markdown,
-      // where block elements like <p> handle their own spacing — so we
-      // drop whitespace-pre-wrap and apply our `.markdown` styles.
       b.className =
         "max-w-[85%] rounded-2xl px-4 py-2 shadow-sm " +
         (role === "user"
@@ -250,39 +241,18 @@
       return b;
     }
 
-    // marked + DOMPurify pipeline. We re-render the full answer on every
-    // streamed token; for a few KB of text that's cheap, and it means
-    // partial markdown (e.g. an unclosed `![alt](http://...`) just
-    // renders as text until the closing paren arrives.
     function renderMarkdown(text) {
       const cleaned = stripUntrustedImages(text);
       const html = marked.parse(cleaned, { breaks: true, gfm: true });
       return DOMPurify.sanitize(html);
     }
 
-    // Small chat models occasionally emit image syntax (`![Kappa]`,
-    // `![Zombie](something)`) even when no image URL was supplied in the
-    // retrieved context — they over-generalise the "embed images" rule
-    // in the system prompt. The system prompt forbids this, but the
-    // model is the model. Defence in depth: before handing the markdown
-    // to `marked`, strip any image syntax whose URL isn't a real
-    // `/files/...` URL served by this app. Anything else (empty URL,
-    // reference-style, external host) gets removed entirely.
+    // Small models invent image links; keep only /files/... URLs served by this app.
     function stripUntrustedImages(text) {
-      // Inline form: ![alt](url) and ![alt](url "title"). Keep iff the
-      // URL begins with /files/ (the only path this app actually serves
-      // ingested images from).
       text = text.replace(/!\[([^\]]*)\]\(([^)]*)\)/g, (match, alt, url) => {
-        const trimmed = url.trim().split(/\s+/)[0]; // ignore optional title
+        const trimmed = url.trim().split(/\s+/)[0];
         return trimmed.startsWith("/files/") ? match : "";
       });
-      // Anything left that still starts with `![` is either a reference-
-      // style image (`![alt][ref]`) or a stray `![alt]` with no URL.
-      // We don't support reference-style images and a bare `![alt]`
-      // would otherwise render as a broken <img>. Drop both. The
-      // negative lookahead `(?!\()` makes sure we don't accidentally
-      // eat the `![alt]` part of a valid inline image we already
-      // preserved in the step above.
       text = text.replace(/!\[[^\]]*\](\[[^\]]*\])?(?!\()/g, "");
       return text;
     }
@@ -304,12 +274,7 @@
       return box;
     }
 
-    // Three bouncing dots. The negative `animation-delay` values stagger
-    // the bounce — each dot starts mid-cycle, so they're permanently out
-    // of phase and you get a wave instead of three synchronized dots.
-    // No leading whitespace in the template — the bubble uses
-    // `whitespace-pre-wrap`, which would otherwise render the indentation
-    // as visible spaces and stretch the bubble to max width.
+    // No leading whitespace: the bubble is whitespace-pre-wrap and would show it.
     const THINKING_HTML =
       '<span class="inline-flex items-center gap-1 py-1">' +
       '<span class="w-2 h-2 bg-slate-400 rounded-full animate-bounce [animation-delay:-0.3s]"></span>' +
@@ -335,8 +300,6 @@
         return;
       }
 
-      // Parse SSE by hand — frames are separated by a blank line, and
-      // each frame has `event:` and `data:` lines we care about.
       const reader = res.body.getReader();
       const decoder = new TextDecoder();
       let buf = "";
@@ -364,9 +327,6 @@
             assistantBubble.innerHTML = renderMarkdown(answer);
             transcript.scrollTop = transcript.scrollHeight;
           } else if (event === "rewrite") {
-            // Surface a dim note so the user can see when the rewriter
-            // changed their query — mirrors the CLI's "(searching for:
-            // ...)" line.
             const note = document.createElement("div");
             note.className = "text-xs text-slate-400 italic px-1";
             note.textContent = `(searching for: ${payload.query})`;
@@ -396,10 +356,6 @@
       }
     });
 
-    // The document button forwards clicks to its hidden <input> for a
-    // native file picker. The image button opens the upload modal
-    // instead — image uploads need a description field too, so a plain
-    // picker isn't enough.
     uploadDocBtn.addEventListener("click", () => fileInput.click());
     uploadImageBtn.addEventListener("click", openImageModal);
 
@@ -425,24 +381,10 @@
       }
     });
 
-    // ----- Image upload modal --------------------------------------------
-    //
-    // Flow:
-    //   1. User clicks the image button → openImageModal()
-    //   2. User picks a file → preview shows, Generate button enables
-    //   3. (Optional) User clicks Generate → POST /api/describe-image,
-    //      the returned text lands in the textarea (user can edit it)
-    //   4. User submits → POST /api/upload-image with file + description
-    //
-    // The modal owns its own state (selected file, in-flight generate
-    // call) and resets it on open/close so reopening starts clean.
-
-    let imageModalPreviewUrl = null; // tracked so we can revokeObjectURL
+    let imageModalPreviewUrl = null;
 
     function openImageModal() {
-      // Reset state every time we open. `value=""` on file input is the
-      // only reliable way to clear a previously-picked file in all
-      // browsers (the `files` list is read-only).
+      // Setting value to "" is the only reliable way to clear a picked file.
       imageModalFile.value = "";
       imageModalDescription.value = "";
       imageModalPreview.classList.add("hidden");
@@ -479,8 +421,6 @@
     imageModalClose.addEventListener("click", closeImageModal);
     imageModalCancel.addEventListener("click", closeImageModal);
     imageModalBackdrop.addEventListener("click", closeImageModal);
-    // ESC closes the modal — only when the modal is actually open, to
-    // avoid hijacking ESC for the rest of the page.
     document.addEventListener("keydown", (e) => {
       if (e.key === "Escape" && !imageModal.classList.contains("hidden")) {
         closeImageModal();
@@ -556,7 +496,6 @@
         const res = await fetch("/api/upload-image", { method: "POST", body: fd });
         const body = await res.json().catch(() => ({}));
         if (!res.ok) {
-          // Keep the modal open on failure so the user can edit and retry.
           showModalError(`Upload failed: ${body.detail || res.status}`);
           showStatus(`Image upload failed: ${body.detail || res.status}`, "error");
         } else {
