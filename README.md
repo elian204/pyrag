@@ -80,6 +80,10 @@ ingested from elsewhere with `pyrag ingest <file>` are left where they are.
 
 Chat commands: `/reset` clears the conversation history, `/exit` (or `/quit`) leaves.
 
+Follow-up questions (in `chat` and the web UI) are first rewritten by the chat model
+into a standalone search query, so "Where does it live?" searches for the thing you
+were talking about. This adds one extra model call per follow-up.
+
 ### Web UI
 
 `pyrag serve` starts a FastAPI server (`--host`, `--port`, `--reload` are available).
@@ -120,7 +124,7 @@ src/pyrag/
   embeddings.py Embedding client
   chunking.py   Paragraph-aware text chunking
   ingest.py     File -> chunks -> embeddings -> store; folder watcher
-  query.py      Question -> embedding -> top-k chunks; prompt building
+  query.py      Query rewriting, retrieval and prompt building
   stores/       VectorStore interface; Postgres and Weaviate implementations
 db/init.sql     Postgres schema (documents, chunks, indexes)
 docker-compose.yml

@@ -15,7 +15,7 @@ from .config import load_config
 from .embeddings import Embedder
 from .ingest import TEXT_SUFFIXES, Ingestor
 from .llm import ChatClient, Message
-from .query import build_user_message, initial_messages, retrieve
+from .query import build_user_message, initial_messages, retrieve, rewrite_query
 from .stores.factory import make_store
 
 log = logging.getLogger(__name__)
@@ -72,9 +72,6 @@ def create_app() -> FastAPI:
 
         def event_stream():
             try:
-                with lock:
-                    ctx = retrieve(store, embedder, question, top_k)
-
                 # Only accept user/assistant turns from the client, so a request
                 # can't smuggle in its own "system" message.
                 raw_history: list[Message] = [
@@ -82,6 +79,14 @@ def create_app() -> FastAPI:
                     for t in req.history
                     if t.role in ("user", "assistant")
                 ]
+
+                search_query = rewrite_query(chat, raw_history, question)
+                if search_query != question:
+                    yield _sse("rewrite", {"query": search_query})
+
+                with lock:
+                    ctx = retrieve(store, embedder, search_query, top_k)
+
                 messages: list[Message] = initial_messages(cfg.system_prompt)
                 messages.extend(raw_history)
                 messages.append(

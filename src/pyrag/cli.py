@@ -13,7 +13,7 @@ from .config import load_config
 from .embeddings import Embedder
 from .ingest import Ingestor, watch
 from .llm import ChatClient
-from .query import build_user_message, initial_messages, retrieve
+from .query import build_user_message, initial_messages, retrieve, rewrite_query
 from .stores.factory import make_store
 
 app = typer.Typer(add_completion=False, help="Local RAG CLI.")
@@ -171,7 +171,13 @@ def chat_cmd(
                 typer.echo("(history deleted)")
                 continue
 
-            ctx = retrieve(store, embedder, q, top_k)
+            # messages[1:] is the plain conversation so far (no system prompt, no
+            # context), so /reset clears the rewriter's history too.
+            search_query = rewrite_query(chat, messages[1:], q)
+            if search_query != q:
+                typer.echo(f"(searching for: {search_query})")
+
+            ctx = retrieve(store, embedder, search_query, top_k)
             messages.append({"role": "user", "content": build_user_message(q, ctx)})
 
             answer_parts: list[str] = []
