@@ -26,6 +26,7 @@ pyrag = "pyrag.cli:app"
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
+timeout = 60  # a test stuck in a loop should fail, not hang
 markers = ["integration: needs a running Postgres or Weaviate (skipped otherwise)"]
 
 [tool.hatch.build.target.wheel]
@@ -34,4 +35,5 @@ packages = ["src/pyrag"]
 [dependency-groups]
 dev = [
     "pytest>=9.2.0",
+    "pytest-timeout>=2.4.0",
 ]

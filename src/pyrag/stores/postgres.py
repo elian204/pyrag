@@ -1,6 +1,8 @@
 from __future__ import annotations
 
 import json
+from collections.abc import Iterator
+from contextlib import contextmanager
 from typing import Any
 import psycopg
 from pgvector.psycopg import register_vector
@@ -22,16 +24,24 @@ class PostgresStore(VectorStore):
 
         return self._conn
 
-    def has_document(self, source_path: str, content_hash: str) -> bool:
+    @contextmanager
+    def _transaction(self) -> Iterator[psycopg.Connection[Any]]:
+        """Commit on success. Roll back on error, so the connection stays usable."""
         conn = self._connect()
-        with conn.cursor() as cur:
+        try:
+            yield conn
+            conn.commit()
+        except Exception:
+            conn.rollback()
+            raise
+
+    def has_document(self, source_path: str, content_hash: str) -> bool:
+        with self._transaction() as conn, conn.cursor() as cur:
             cur.execute(
                 "select 1 from documents where source_path = %s and content_hash = %s",
                 (source_path, content_hash),
             )
-            found = cur.fetchone() is not None
-        conn.commit()
-        return found
+            return cur.fetchone() is not None
 
     def upsert_document(
         self,
@@ -85,19 +95,16 @@ class PostgresStore(VectorStore):
             raise
 
     def delete_document(self, source_path: str) -> None:
-        conn = self._connect()
-        with conn.cursor() as cur:
+        with self._transaction() as conn, conn.cursor() as cur:
             cur.execute("delete from documents where source_path = %s", (source_path,))
-            conn.commit()
 
     def search(
         self, query_text: str, query_embedding: list[float], k: int
     ) -> list[SearchHit]:
-        conn = self._connect()
         candidates = max(20, k * 4)
         rrf_k = 60
 
-        with conn.cursor(row_factory=dict_row) as cur:
+        with self._transaction() as conn, conn.cursor(row_factory=dict_row) as cur:
             cur.execute("SET LOCAL hnsw.ef_search = 100")
             cur.execute(
                 """
@@ -182,7 +189,6 @@ class PostgresStore(VectorStore):
                     )
                 )
 
-            conn.commit()
             return hits
 
     def close(self) -> None:

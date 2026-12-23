@@ -22,6 +22,7 @@ def test_long_paragraph_is_split_with_overlap():
     assert chunks[-1].text.endswith(text[-10:])
 
 
+@pytest.mark.timeout(5)  # the bug this guards against loops and eats memory
 @pytest.mark.parametrize("overlap", [100, 150])
 def test_overlap_must_be_smaller_than_chunk_size(overlap):
     # An overlap equal to the chunk size would never advance.

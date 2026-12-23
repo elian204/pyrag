@@ -104,6 +104,18 @@ def test_store_round_trip(real_store):
     assert not real_store.has_document(path, "v2")
 
 
+def test_failed_postgres_search_does_not_break_the_connection(postgres_store):
+    path = "test/search-error.md"
+    # Vectors are only compared (and the size checked) if something is stored.
+    postgres_store.upsert_document(path, "v1", chunks("original"))
+
+    with pytest.raises(psycopg.Error):
+        postgres_store.search("anything", [1.0, 2.0], k=1)  # wrong vector size
+
+    assert postgres_store.has_document(path, "v1")
+    postgres_store.delete_document(path)
+
+
 def test_failed_postgres_upsert_keeps_the_old_chunks(postgres_store):
     path = "test/rollback.md"
     postgres_store.upsert_document(path, "v1", chunks("original"))
