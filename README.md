@@ -9,7 +9,7 @@ embedded, and stored in Postgres with [pgvector](https://github.com/pgvector/pgv
 keyword search, merged with Reciprocal Rank Fusion), retrieval-augmented chat with
 sources in the terminal and in a web UI, and a folder watcher.
 
-**Not included:** score cutoff, re-ranking, authentication, automated tests.
+**Not included:** score cutoff, re-ranking, authentication.
 
 ## Requirements
 
@@ -127,6 +127,22 @@ docker compose --profile weaviate up -d weaviate
 Each backend keeps its own data, so documents must be ingested again after
 switching.
 
+## Tests
+
+```powershell
+uv run pytest        # add -rs to see why anything was skipped
+```
+
+Most tests use fake models and an in-memory store, so they need neither Ollama nor
+Docker. The `integration` tests run against real Postgres and Weaviate and are
+skipped when those are not running. They use a separate `pyrag_test` database and
+`PyRagTest` collection, so ingested documents are not touched.
+
+```powershell
+docker compose --profile weaviate up -d   # start both databases
+uv run pytest
+```
+
 ## Project layout
 
 ```
@@ -141,6 +157,7 @@ src/pyrag/
   ingest.py     File -> chunks -> embeddings -> store; folder watcher
   query.py      Query rewriting, retrieval and prompt building
   stores/       VectorStore interface; Postgres and Weaviate implementations
+tests/          Unit, web/CLI and database integration tests
 db/init.sql     Postgres schema (documents, chunks, indexes)
 docker-compose.yml
 documents/      Source documents to ingest

@@ -24,5 +24,14 @@ dependencies = [
 [project.scripts]
 pyrag = "pyrag.cli:app"
 
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+markers = ["integration: needs a running Postgres or Weaviate (skipped otherwise)"]
+
 [tool.hatch.build.target.wheel]
 packages = ["src/pyrag"]
+
+[dependency-groups]
+dev = [
+    "pytest>=9.2.0",
+]
