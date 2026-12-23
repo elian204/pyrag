@@ -2,6 +2,7 @@ from __future__ import annotations
 
 from dataclasses import dataclass
 from pathlib import Path
+from urllib.parse import quote
 
 from .embeddings import Embedder
 from .llm import ChatClient, Message
@@ -23,6 +24,19 @@ DEFAULT_SYSTEM_PROMPT = (
     "Keep your responses friendly and conversational."
 )
 
+IMAGE_INSTRUCTIONS = (
+    "Format your answers in plain Markdown. "
+    "IMAGES: an image is ONLY available to you when a context chunk above "
+    "contains an explicit 'Image URL: <url>' line. In that case, and only "
+    "in that case, you MAY embed the image inline using markdown image "
+    "syntax: ![short alt text](URL), copying the URL verbatim from the "
+    "'Image URL:' line. If no 'Image URL:' line is present in the context, "
+    "you MUST NOT emit any markdown image syntax (no ![...](...) and no "
+    "![...] at all). Just answer in words. The user can ask for a URL "
+    "that doesn't exist; in that case, say so plainly. Never invent a URL "
+    "and never guess one from a filename."
+)
+
 
 @dataclass
 class RetrievedContext:
@@ -34,10 +48,12 @@ class RetrievedContext:
         parts = []
         for h in self.hits:
             name = Path(h.source_path).name
-            parts.append(
+            header = (
                 f"[source: {name}] | chunk {h.chunk_index} | score {h.score:.2f}\n"
-                f"{h.text}"
             )
+            if h.metadata.get("type") == "image":
+                header += f"Image URL: /files/{quote(name)}\n"
+            parts.append(f"{header}{h.text}")
         return "\n\n---\n\n".join(parts)
 
 
@@ -49,17 +65,30 @@ def retrieve(
 
 
 def build_user_message(question: str, ctx: RetrievedContext) -> str:
+    reminder = ""
+    if any(h.metadata.get("type") == "image" for h in ctx.hits):
+        reminder = (
+            "\n\n"
+            "Reminder: one or more of the context chunks above is an image. "
+            "Each image chunk has an 'Image URL: ...' line. If an image "
+            "matches what the user is asking about, embed it inline using "
+            "markdown image syntax: ![short alt text](URL), copying the URL "
+            "verbatim from that line. The 'no filenames in parentheses' rule "
+            "does not apply to markdown image URLs — embedding the image is "
+            "expected and correct."
+        )
     return (
         "Context: \n"
         f"{ctx.to_prompt_block()}\n\n"
         "Question: \n"
         f"{question}"
+        f"{reminder}"
     )
 
 
 def initial_messages(system_prompt: str | None) -> list[Message]:
     base = system_prompt if system_prompt is not None else DEFAULT_SYSTEM_PROMPT
-    return [{"role": "system", "content": base}]
+    return [{"role": "system", "content": f"{base}\n\n{IMAGE_INSTRUCTIONS}"}]
 
 
 REWRITE_SYSTEM = (

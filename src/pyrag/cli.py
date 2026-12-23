@@ -34,7 +34,7 @@ def _build_ingestor() -> Ingestor:
     cfg.ensure_dirs()
     store = make_store(cfg)
     embedder = Embedder.from_config(cfg)
-    return Ingestor(cfg, store, embedder)
+    return Ingestor(cfg, store, embedder, chat=ChatClient.from_config(cfg))
 
 
 def _print_sources(hits: list) -> None:

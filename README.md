@@ -5,9 +5,11 @@ It talks to any OpenAI-compatible API, and is set up for a local
 [Ollama](https://ollama.com) server by default. Documents are chunked,
 embedded, and stored in Postgres with [pgvector](https://github.com/pgvector/pgvector).
 
-**Status:** early stage. Document ingestion, vector retrieval and retrieval-augmented
-chat (with sources) work. Retrieval is hybrid (vector similarity + Postgres full-text
-search, merged with Reciprocal Rank Fusion); there is no score cutoff or re-ranking yet.
+**Features:** text and image ingestion, hybrid retrieval (vector similarity +
+keyword search, merged with Reciprocal Rank Fusion), retrieval-augmented chat with
+sources in the terminal and in a web UI, and a folder watcher.
+
+**Not included:** score cutoff, re-ranking, authentication, automated tests.
 
 ## Requirements
 
@@ -18,6 +20,7 @@ search, merged with Reciprocal Rank Fusion); there is no score cutoff or re-rank
   ```powershell
   ollama pull qwen3:4b
   ollama pull nomic-embed-text
+  ollama pull llava:7b          # only needed for images
   ```
 
 ## Setup
@@ -41,6 +44,7 @@ CHAT_MODEL=qwen3:4b
 | `CHAT_MODEL`        | `gemma3:latest`        | Model used for chat                                               |
 | `EMBED_MODEL`       | `nomic-embed-text`     | Model used for embeddings                                         |
 | `EMBED_DIM`         | `768`                  | Embedding size. Must match `vector(N)` in `db/init.sql`           |
+| `VISION_MODEL`      | `llava:7b`             | Model that describes images during ingestion                      |
 | `VECTOR_STORE`      | `postgres`             | Vector store backend: `postgres` or `weaviate`                    |
 | `WEAVIATE_HOST`     | `localhost`            | Weaviate host (when `VECTOR_STORE=weaviate`)                      |
 | `WEAVIATE_HTTP_PORT`| `8080`                 | Weaviate HTTP port                                                |
@@ -64,9 +68,9 @@ Without `OPENAI_BASE_URL`, requests go to the real OpenAI API.
 
 ```powershell
 uv run pyrag chat            # interactive chat, answers use retrieved documents
-uv run pyrag serve           # web UI at http://127.0.0.1:8000 (chat + document upload)
+uv run pyrag serve           # web UI at http://127.0.0.1:8000 (chat + uploads)
 uv run pyrag ask "question"  # one-shot question (add --k N to override TOP_K)
-uv run pyrag ingest <file>   # ingest one .txt / .md file
+uv run pyrag ingest <file>   # ingest one text or image file
 uv run pyrag scan            # ingest everything in DOCUMENTS_DIR
 uv run pyrag watch           # ingest DOCUMENTS_DIR, then keep watching for new/changed files
 ```
@@ -76,7 +80,17 @@ and a changed file replaces its previous chunks.
 
 Files ingested from inside `DOCUMENTS_DIR` (by `scan` or `watch`) are moved to
 `PROCESSED_DIR` afterwards, so the documents folder works like an inbox. Files
-ingested from elsewhere with `pyrag ingest <file>` are left where they are.
+ingested from elsewhere with `pyrag ingest <file>` are left where they are (images
+are also copied into `PROCESSED_DIR` so the web UI can show them). The newest
+version of a file keeps its name there; older copies get a timestamp.
+
+### Images
+
+Supported: `.png`, `.jpg`, `.jpeg`, `.gif`, `.webp`, `.bmp`. The vision model writes
+a text description of each image, and that description is what gets embedded and
+searched. Small vision models make mistakes, so for important images write your own
+description in the web UI. Answers in the web UI can show matching images inline;
+the terminal shows them as markdown links.
 
 Chat commands: `/reset` clears the conversation history, `/exit` (or `/quit`) leaves.
 
@@ -87,12 +101,13 @@ were talking about. This adds one extra model call per follow-up.
 ### Web UI
 
 `pyrag serve` starts a FastAPI server (`--host`, `--port`, `--reload` are available).
-The page streams answers with their sources, and the document button uploads a
-`.txt` / `.md` file, which is ingested immediately. The server binds to
-`127.0.0.1` by default and has no authentication, so don't expose it to a network
-as-is. The page loads Tailwind, `marked` and DOMPurify from CDNs, so it needs
-internet access in the browser. The image-upload button is a placeholder: its
-backend endpoints are not implemented yet.
+The page streams answers with their sources. The document button uploads a `.txt` /
+`.md` file; the image button uploads an image with a description you write or
+generate. Uploads are ingested immediately, and re-uploading a name replaces it.
+The server binds to `127.0.0.1` by default and has no authentication, so don't
+expose it to a network as-is. The page loads Tailwind, `marked` and DOMPurify from
+CDNs, so it needs internet access in the browser. Don't run `pyrag watch` on the
+same folder at the same time as uploading, or both will ingest the upload.
 
 ## Database
 
@@ -117,10 +132,10 @@ switching.
 ```
 src/pyrag/
   cli.py        Typer CLI: chat, ask, ingest, scan, watch, serve
-  web.py        FastAPI app: /api/chat (SSE), /api/upload
+  web.py        FastAPI app: chat (SSE), uploads, image description, /files
   static/       Single-page web UI (index.html)
   config.py     Environment-based configuration
-  llm.py        Streaming chat client (OpenAI SDK)
+  llm.py        Chat and vision client (OpenAI SDK)
   embeddings.py Embedding client
   chunking.py   Paragraph-aware text chunking
   ingest.py     File -> chunks -> embeddings -> store; folder watcher
